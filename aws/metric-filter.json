@@ -1,0 +1,8 @@
+{
+  "logGroupName": "/ecs/payment-sim",
+  "filterName": "declined-payments",
+  "filterPattern": "{ $.outcome = \"DECLINED\" }",
+  "metricTransformations": [
+    { "metricName": "DeclinedPayments", "metricNamespace": "PaymentSim", "metricValue": "1", "defaultValue": 0 }
+  ]
+}

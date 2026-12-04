@@ -1,0 +1,52 @@
+[
+  {
+    "Id": "ok",
+    "MetricStat": {
+      "Metric": {
+        "Namespace": "PaymentSim",
+        "MetricName": "PaymentOutcomes",
+        "Dimensions": [
+          {
+            "Name": "Acquirer",
+            "Value": "acq-a"
+          },
+          {
+            "Name": "Outcome",
+            "Value": "APPROVED"
+          }
+        ]
+      },
+      "Period": 60,
+      "Stat": "Sum"
+    },
+    "ReturnData": false
+  },
+  {
+    "Id": "bad",
+    "MetricStat": {
+      "Metric": {
+        "Namespace": "PaymentSim",
+        "MetricName": "PaymentOutcomes",
+        "Dimensions": [
+          {
+            "Name": "Acquirer",
+            "Value": "acq-a"
+          },
+          {
+            "Name": "Outcome",
+            "Value": "DECLINED"
+          }
+        ]
+      },
+      "Period": 60,
+      "Stat": "Sum"
+    },
+    "ReturnData": false
+  },
+  {
+    "Id": "rate",
+    "Expression": "100 * FILL(ok,0) / (FILL(ok,0) + FILL(bad,0))",
+    "Label": "acq-a success rate %",
+    "ReturnData": true
+  }
+]

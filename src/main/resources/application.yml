@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: payment-sim
+
+server:
+  port: 8080
+
+logging:
+  structured:
+    format:
+      console: ecs   # one JSON object per log line - easy to filter in CloudWatch Logs Insights
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+acquirer:
+  # On ECS this comes from AWS Secrets Manager as the ACQUIRER_API_KEY environment variable.
+  api-key: ${ACQUIRER_API_KEY:local-dev-key}

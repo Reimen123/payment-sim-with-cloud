@@ -1,0 +1,13 @@
+{
+  "logGroupName": "/ecs/payment-sim",
+  "filterName": "payment-outcomes",
+  "filterPattern": "{ ($.outcome = \"APPROVED\") || ($.outcome = \"DECLINED\") }",
+  "metricTransformations": [
+    {
+      "metricName": "PaymentOutcomes",
+      "metricNamespace": "PaymentSim",
+      "metricValue": "1",
+      "dimensions": { "Acquirer": "$.acquirer", "Outcome": "$.outcome" }
+    }
+  ]
+}
