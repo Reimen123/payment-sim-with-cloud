@@ -12,3 +12,5 @@ lambda-health-checker/env.json
 lambda-health-checker/targets.json
 lambda-health-checker/dependency-reduced-pom.xml
 lambda-health-checker/target/
+MY-COMMANDS.md
+Step 1 review idempotency, Flyway, H2 vs MySQL, Aurora.md
