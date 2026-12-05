@@ -1,0 +1,13 @@
+# Local MySQL for the "mysql" profile. Demo credentials, for your own machine only.
+#   docker compose up -d        start
+#   docker compose down -v      stop and delete the data
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: payments
+      MYSQL_USER: payments
+      MYSQL_PASSWORD: payments
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3306:3306"

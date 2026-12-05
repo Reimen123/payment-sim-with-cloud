@@ -1,0 +1,8 @@
+# Profile "mysql": use a real MySQL (locally via docker-compose.yml, in AWS an Aurora MySQL cluster).
+# Start with:  $env:SPRING_PROFILES_ACTIVE = "mysql"   (PowerShell), then run the app.
+# On AWS, DB_PASSWORD would come from Secrets Manager, like ACQUIRER_API_KEY does.
+spring:
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:3306/${DB_NAME:payments}
+    username: ${DB_USER:payments}
+    password: ${DB_PASSWORD:payments}

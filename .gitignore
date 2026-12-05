@@ -8,3 +8,7 @@ aws/composite-incident.json
 aws/dashboard.json
 out.json
 payload.json
+lambda-health-checker/env.json
+lambda-health-checker/targets.json
+lambda-health-checker/dependency-reduced-pom.xml
+lambda-health-checker/target/

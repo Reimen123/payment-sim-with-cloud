@@ -35,6 +35,17 @@ public class ApiExceptionHandler {
         return ResponseEntity.badRequest().body(Map.of("error", "validation failed", "fields", fields));
     }
 
+    /** Idempotency-Key misuse: 422 Unprocessable Entity, logged as REJECTED (not DECLINED). */
+    @ExceptionHandler(IdempotencyException.class)
+    public ResponseEntity<Map<String, Object>> handleIdempotency(IdempotencyException ex) {
+        log.atWarn()
+                .addKeyValue("outcome", "REJECTED")
+                .addKeyValue("invalidFields", "Idempotency-Key")
+                .log("idempotency key rejected");
+
+        return ResponseEntity.unprocessableEntity().body(Map.of("error", ex.getMessage()));
+    }
+
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<Map<String, Object>> handleUnreadable(HttpMessageNotReadableException ex) {
         log.atWarn()

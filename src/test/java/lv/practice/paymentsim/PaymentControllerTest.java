@@ -43,6 +43,45 @@ class PaymentControllerTest {
     }
 
     @Test
+    void sameIdempotencyKeyReturnsTheSamePayment() throws Exception {
+        String key = java.util.UUID.randomUUID().toString();
+
+        String first = mvc.perform(post("/payments")
+                        .header("Idempotency-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_BODY.formatted("acq-a")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String second = mvc.perform(post("/payments")
+                        .header("Idempotency-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_BODY.formatted("acq-a")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                com.jayway.jsonpath.JsonPath.<String>read(first, "$.id"),
+                com.jayway.jsonpath.JsonPath.<String>read(second, "$.id"));
+    }
+
+    @Test
+    void reusingAnIdempotencyKeyForADifferentPaymentGives422() throws Exception {
+        String key = java.util.UUID.randomUUID().toString();
+        mvc.perform(post("/payments")
+                        .header("Idempotency-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_BODY.formatted("acq-a")))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/payments")
+                        .header("Idempotency-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_BODY.formatted("acq-c")))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error").exists());
+    }
+
+    @Test
     void rejectsInvalidAmountAndIban() throws Exception {
         String body = """
                 {"amountCents":-5,"currency":"EUR","acquirer":"acq-a",

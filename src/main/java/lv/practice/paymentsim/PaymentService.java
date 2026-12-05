@@ -2,51 +2,80 @@ package lv.practice.paymentsim;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.List;
+import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Collectors;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.spi.LoggingEventBuilder;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 @Service
 public class PaymentService {
 
     private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
-    private static final int MAX_STORED = 10_000;
+    private static final int MAX_IDEMPOTENCY_KEY_LENGTH = 255;
 
-    private final Map<String, Payment> store = new ConcurrentHashMap<>();
     private final AcquirerClient acquirerClient;
+    private final PaymentRepository repository;
     private final Counter approvedCounter;
     private final Counter declinedCounter;
 
-    public PaymentService(AcquirerClient acquirerClient, MeterRegistry registry) {
+    public PaymentService(AcquirerClient acquirerClient, PaymentRepository repository, MeterRegistry registry) {
         this.acquirerClient = acquirerClient;
+        this.repository = repository;
         this.approvedCounter = Counter.builder("payments.processed").tag("outcome", "APPROVED").register(registry);
         this.declinedCounter = Counter.builder("payments.processed").tag("outcome", "DECLINED").register(registry);
     }
 
     public Payment process(PaymentRequest request) {
+        return process(request, null);
+    }
+
+    /**
+     * Idempotency: if the caller sends the same Idempotency-Key again (a retry after a timeout, say),
+     * it gets the original result back and the acquirer is NOT called a second time, so the customer
+     * is not charged twice. The database enforces this with a unique constraint on idempotency_key,
+     * which also protects against two identical requests arriving at the same moment.
+     */
+    public Payment process(PaymentRequest request, String idempotencyKey) {
+        String key = normalise(idempotencyKey);
+
+        if (key != null) {
+            Optional<PaymentEntity> existing = repository.findByIdempotencyKey(key);
+            if (existing.isPresent()) {
+                return replay(existing.get(), request, key);
+            }
+        }
+
+        // The slow call to the acquirer happens outside any database transaction.
         AcquirerClient.Result result = acquirerClient.authorize(request.acquirer(), request.amountCents());
         boolean approved = result.approved();
         String status = approved ? "APPROVED" : "DECLINED";
         LocalDate valueDate = request.valueDate() != null ? request.valueDate() : LocalDate.now();
 
         Payment payment = new Payment(UUID.randomUUID().toString(), request.amountCents(), request.currency(),
-                request.acquirer(), status, result.latencyMs(), Instant.now(),
+                request.acquirer(), status, result.latencyMs(), Instant.now().truncatedTo(ChronoUnit.MICROS),
                 request.debtor(), request.creditor(), request.reference(), valueDate);
-        if (store.size() >= MAX_STORED) {
-            store.clear(); // keep the toy app's memory bounded
+
+        try {
+            repository.saveAndFlush(PaymentEntity.from(payment, key));
+        } catch (DataIntegrityViolationException e) {
+            if (key == null) {
+                throw e;
+            }
+            // Another request with the same key was saved between our check and our insert: it wins.
+            // (Both requests did call the acquirer here; see README "Idempotency" for the stricter
+            // reserve-first pattern that avoids that.)
+            PaymentEntity winner = repository.findByIdempotencyKey(key).orElseThrow(() -> e);
+            return replay(winner, request, key);
         }
-        store.put(payment.id(), payment);
 
         if (approved) {
             approvedCounter.increment();
@@ -54,6 +83,40 @@ public class PaymentService {
             declinedCounter.increment();
         }
         logOutcome(payment, approved);
+        return payment;
+    }
+
+    private static String normalise(String idempotencyKey) {
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            return null;
+        }
+        String key = idempotencyKey.trim();
+        if (key.length() > MAX_IDEMPOTENCY_KEY_LENGTH) {
+            throw new IdempotencyException("Idempotency-Key is longer than " + MAX_IDEMPOTENCY_KEY_LENGTH + " characters");
+        }
+        return key;
+    }
+
+    /**
+     * Same key + same request = return the stored payment. Same key + different request is a client
+     * bug, so it is refused instead of silently returning an unrelated payment.
+     *
+     * The log line deliberately has no "outcome" field: the CloudWatch metric filter counts every
+     * line with outcome=APPROVED or DECLINED, and a replay is not a new payment.
+     */
+    private Payment replay(PaymentEntity stored, PaymentRequest request, String key) {
+        boolean sameRequest = stored.getAmountCents() == request.amountCents()
+                && stored.getCurrency().equals(request.currency())
+                && stored.getAcquirer().equals(request.acquirer())
+                && stored.getCreditorIban().equals(request.creditor().iban());
+        if (!sameRequest) {
+            throw new IdempotencyException("Idempotency-Key was already used for a different payment");
+        }
+        Payment payment = stored.toPayment();
+        log.atInfo()
+                .addKeyValue("paymentId", payment.id())
+                .addKeyValue("acquirer", payment.acquirer())
+                .log("idempotent replay, acquirer not called");
         return payment;
     }
 
@@ -74,26 +137,24 @@ public class PaymentService {
     }
 
     public Optional<Payment> find(String id) {
-        return Optional.ofNullable(store.get(id));
+        return repository.findById(id).map(PaymentEntity::toPayment);
     }
 
     public Map<String, Object> stats() {
-        long total = store.size();
-        long approved = store.values().stream().filter(p -> "APPROVED".equals(p.status())).count();
+        long approved = repository.countByStatus("APPROVED");
+        long declined = repository.countByStatus("DECLINED");
+        long total = approved + declined;
         double successRate = total == 0 ? 1.0 : (double) approved / total;
 
-        Map<String, List<Payment>> grouped = store.values().stream()
-                .collect(Collectors.groupingBy(Payment::acquirer));
         Map<String, Object> byAcquirer = new TreeMap<>();
-        grouped.forEach((name, payments) -> {
-            long declined = payments.stream().filter(p -> "DECLINED".equals(p.status())).count();
-            byAcquirer.put(name, Map.of("total", (long) payments.size(), "declined", declined));
-        });
+        for (PaymentRepository.AcquirerStats row : repository.statsByAcquirer()) {
+            byAcquirer.put(row.getAcquirer(), Map.of("total", row.getTotal(), "declined", row.getDeclined()));
+        }
 
         return Map.of(
                 "total", total,
                 "approved", approved,
-                "declined", total - approved,
+                "declined", declined,
                 "successRate", successRate,
                 "byAcquirer", byAcquirer,
                 "injectedFailureRates", acquirerClient.failureRates());

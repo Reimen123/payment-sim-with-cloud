@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -22,10 +23,15 @@ public class PaymentController {
         this.acquirerClient = acquirerClient;
     }
 
-    /** Validation errors never reach this method: see ApiExceptionHandler. */
+    /**
+     * Validation errors never reach this method: see ApiExceptionHandler.
+     * Optional header Idempotency-Key: repeating a request with the same key returns the original
+     * payment instead of creating (and charging) a second one.
+     */
     @PostMapping("/payments")
-    public Payment create(@Valid @RequestBody PaymentRequest request) {
-        return paymentService.process(request);
+    public Payment create(@Valid @RequestBody PaymentRequest request,
+                          @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey) {
+        return paymentService.process(request, idempotencyKey);
     }
 
     @GetMapping("/payments/{id}")

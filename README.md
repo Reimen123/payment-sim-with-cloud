@@ -247,12 +247,42 @@ fails (automated recovery). Give its role a policy scoped to that single service
 
 1. Open **Cost Explorer** and group by service. Find what ECS, CloudWatch and Secrets Manager cost.
 2. Tag what you created (`project=payment-sim`) and enable the tag as a cost allocation tag.
-3. Run `aws/teardown.sh`, then check the next day that charges have stopped.
+3. Run `.\aws\teardown.ps1` (PowerShell), then check the next day that charges have stopped.
+
+## Exercise 9: Database, Flyway and idempotency (local)
+
+Payments are stored in a database through JPA (Hibernate). The schema is owned by **Flyway**:
+`src/main/resources/db/migration/V1__create_payments.sql`. Never edit an applied migration; add
+`V2__...sql` for the next change (Flyway checks a checksum and refuses to start if a file changed).
+
+| Profile | Database | Use |
+|---|---|---|
+| default | in-memory H2 (MySQL mode) | tests, and ECS exactly as before (data is lost on restart) |
+| `mysql` | real MySQL (Aurora MySQL is MySQL-compatible) | `docker compose up -d`, then run with the profile below |
+
+```powershell
+docker compose up -d
+$env:SPRING_PROFILES_ACTIVE = "mysql"
+mvn spring-boot:run
+```
+
+To look inside: `docker compose exec mysql mysql -upayments -ppayments payments -e "select id,status,acquirer,idempotency_key from payments; select version,description,success from flyway_schema_history;"`
+
+**Idempotency.** `POST /payments` accepts an optional `Idempotency-Key` header. Repeating a request
+with the same key returns the original payment and does not call the acquirer again; the same key with
+a different request gives `422`. The unique constraint on `idempotency_key` also protects against two
+identical requests arriving at once (`PaymentMysqlTest` proves it on a real MySQL via Testcontainers; it
+needs Docker running and is skipped otherwise).
+
+Known limit: when two identical requests really do arrive simultaneously, both may call the acquirer before
+one of them loses the insert. The stricter pattern is *reserve first*: insert a `PENDING` row with the key,
+call the acquirer, then update the row; a duplicate then finds the `PENDING` row and waits or gets `409`.
+That needs a clean-up for rows stuck in `PENDING` after a crash. Good topic to discuss in an interview.
 
 ## Cleanup
 
-```bash
-./aws/teardown.sh
+```powershell
+.\aws\teardown.ps1
 ```
 
 ## How this maps to the job posting
