@@ -202,15 +202,20 @@ function Send-Payment($acquirer = "acq-a", $iban = "NO9386011117947", $amount = 
 # After a redeploy the task gets a new public IP. This looks it up again, updates $BASE and
 # $PUBLIC_IP in your window, and repoints the Lambda health checker (if it exists).
 function Update-AppIp {
-    $task = aws ecs list-tasks --cluster payment-sim --service-name payment-sim --query "taskArns[0]" --output text
-    $eni = aws ecs describe-tasks --cluster payment-sim --tasks $task --query "tasks[0].attachments[0].details[?name=='networkInterfaceId'].value" --output text
+    $old = $global:PUBLIC_IP
+    $arns = aws ecs list-tasks --cluster payment-sim --service-name payment-sim --desired-status RUNNING --query "taskArns" --output text
+    if (-not $arns -or $arns -eq "None") { Write-Host "No running task yet."; return }
+    $arnList = $arns -split "\s+"
+    $eni = aws ecs describe-tasks --cluster payment-sim --tasks $arnList --query "sort_by(tasks,&createdAt)[-1].attachments[0].details[?name=='networkInterfaceId'].value" --output text
     $global:PUBLIC_IP = aws ec2 describe-network-interfaces --network-interface-ids $eni --query "NetworkInterfaces[0].Association.PublicIp" --output text
     $global:BASE = "http://$($global:PUBLIC_IP):8080"
-    Write-Host "App is now at $($global:BASE)"
+    if ($global:PUBLIC_IP -eq $old) { Write-Host "Address unchanged: $($global:PUBLIC_IP)" }
+    else { Write-Host "Address changed: $old -> $($global:PUBLIC_IP)" }
+    try { $h = Invoke-RestMethod "$($global:BASE)/actuator/health" -TimeoutSec 3; Write-Host "App answers: $($h.status)" }
+    catch { Write-Host "App does not answer yet (still starting?)" }
     $envJson = '{"Variables":{"APP_URL":"' + $global:BASE + '"}}'
     $envJson | Set-Content -Encoding ascii aws\lambda-env.json
     aws lambda update-function-configuration --function-name payment-sim-health-checker --environment file://aws/lambda-env.json 2>$null | Out-Null
-    if ($LASTEXITCODE -eq 0) { Write-Host "Health checker repointed to the new address." }
 }
 
 if ($WithHealthChecker) {
