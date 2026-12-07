@@ -26,10 +26,12 @@ public class PaymentService {
     private final PaymentRepository repository;
     private final Counter approvedCounter;
     private final Counter declinedCounter;
+    private final MeterRegistry registry;
 
     public PaymentService(AcquirerRouter acquirerRouter, PaymentRepository repository, MeterRegistry registry) {
         this.acquirerRouter = acquirerRouter;
         this.repository = repository;
+        this.registry = registry;
         this.approvedCounter = Counter.builder("payments.processed").tag("outcome", "APPROVED").register(registry);
         this.declinedCounter = Counter.builder("payments.processed").tag("outcome", "DECLINED").register(registry);
     }
@@ -56,9 +58,14 @@ public class PaymentService {
 
         // The slow call to the acquirer (with retry, circuit breaker and failover) happens outside any
         // database transaction. The payment is stored under the acquirer that actually answered.
+        long started = System.nanoTime();
         AcquirerRouter.Routed routed = acquirerRouter.authorize(request.acquirer(), request.amountCents());
+        long totalNanos = System.nanoTime() - started;      // the time the customer really waited
         boolean approved = routed.approved();
         String status = approved ? "APPROVED" : "DECLINED";
+        registry.timer("payment.authorize", "acquirer", routed.acquirerUsed(), "status", status)
+                .record(totalNanos, java.util.concurrent.TimeUnit.NANOSECONDS);
+
         LocalDate valueDate = request.valueDate() != null ? request.valueDate() : LocalDate.now();
 
         Payment payment = new Payment(UUID.randomUUID().toString(), request.amountCents(), request.currency(),

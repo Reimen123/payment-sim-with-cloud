@@ -14,3 +14,4 @@ lambda-health-checker/dependency-reduced-pom.xml
 lambda-health-checker/target/
 MY-COMMANDS.md
 Step 1 review idempotency, Flyway, H2 vs MySQL, Aurora.md
+norwegian-air-prep-plan.md

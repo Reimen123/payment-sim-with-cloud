@@ -21,12 +21,21 @@ spring:
 server:
   port: 8080
 
+  server:
+    shutdown: graceful
+  spring:
+    lifecycle:
+      timeout-per-shutdown-phase: 20s
+
 logging:
   structured:
     format:
       console: ecs   # one JSON object per log line - easy to filter in CloudWatch Logs Insights
 
 management:
+  tracing:
+    sampling:
+      probability: 1.0
   endpoints:
     web:
       exposure:
