@@ -126,6 +126,29 @@ Write-Host "== 6b2. Composite alarm: one notification per incident; the child al
 aws cloudwatch put-composite-alarm --cli-input-json file://aws/composite-incident.json
 aws cloudwatch disable-alarm-actions --alarm-names payment-sim-success-rate-acq-a payment-sim-success-rate-acq-b payment-sim-success-rate-acq-c payment-sim-declines
 
+Write-Host "== 6d. Acquirer failures: metric per acquirer (from the router's attempt log lines) and an alarm each"
+@'
+{
+  "logGroupName": "/ecs/payment-sim",
+  "filterName": "acquirer-failures",
+  "filterPattern": "{ ($.attemptOutcome = \"ERROR\") || ($.attemptOutcome = \"CIRCUIT_OPEN\") }",
+  "metricTransformations": [
+    {
+      "metricName": "AcquirerFailures",
+      "metricNamespace": "PaymentSim",
+      "metricValue": "1",
+      "dimensions": { "Acquirer": "$.acquirer" }
+    }
+  ]
+}
+'@ | Set-Content -Encoding ascii aws\metric-filter-failures.json
+aws logs put-metric-filter --cli-input-json file://aws/metric-filter-failures.json
+# Customers are not affected while failover works (payments are approved on another acquirer), so this
+# alarm tells operations "acquirer X is failing / skipped", it does not mean payments are failing.
+foreach ($a in "acq-a", "acq-b", "acq-c") {
+    aws cloudwatch put-metric-alarm --alarm-name "payment-sim-acquirer-failures-$a" --namespace PaymentSim --metric-name AcquirerFailures --dimensions "Name=Acquirer,Value=$a" --statistic Sum --period 60 --evaluation-periods 1 --threshold 3 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching --alarm-actions $TOPIC_ARN --ok-actions $TOPIC_ARN
+}
+
 Write-Host "== 6c. CloudWatch dashboard (success rate per acquirer, p95 latency, health availability, alarm status)"
 $acqs = "acq-a", "acq-b", "acq-c"
 $rm = @(); $i = 0

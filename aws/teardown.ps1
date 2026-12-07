@@ -21,7 +21,7 @@ aws lambda delete-function --function-name payment-sim-health-checker 2>$null | 
 
 Write-Host "== CloudWatch / SNS"
 aws cloudwatch delete-alarms --alarm-names payment-sim-incident 2>$null | Out-Null
-aws cloudwatch delete-alarms --alarm-names payment-sim-declines payment-sim-declines-acq-b payment-sim-success-rate-acq-a payment-sim-success-rate-acq-b payment-sim-success-rate-acq-c payment-sim-health-failing 2>$null | Out-Null
+aws cloudwatch delete-alarms --alarm-names payment-sim-declines payment-sim-declines-acq-b payment-sim-success-rate-acq-a payment-sim-success-rate-acq-b payment-sim-success-rate-acq-c payment-sim-acquirer-failures-acq-a payment-sim-acquirer-failures-acq-b payment-sim-acquirer-failures-acq-c payment-sim-health-failing 2>$null | Out-Null
 aws cloudwatch delete-dashboards --dashboard-names payment-sim 2>$null | Out-Null
 aws logs delete-log-group --log-group-name /ecs/payment-sim 2>$null | Out-Null
 aws logs delete-log-group --log-group-name /aws/lambda/payment-sim-health-checker 2>$null | Out-Null

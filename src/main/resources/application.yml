@@ -39,3 +39,7 @@ management:
 acquirer:
   # On ECS this comes from AWS Secrets Manager as the ACQUIRER_API_KEY environment variable.
   api-key: ${ACQUIRER_API_KEY:local-dev-key}
+  routing:
+    acquirers: acq-a,acq-b,acq-c      # failover order after the customer's preferred acquirer
+    max-attempts-per-acquirer: 2      # 1 try + 1 retry on a technical error
+    retry-backoff-ms: 100

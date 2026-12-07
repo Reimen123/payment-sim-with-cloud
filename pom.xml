@@ -34,6 +34,12 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-actuator</artifactId>
     </dependency>
+    <!-- Circuit breaker for calls to the acquirers (version is not managed by Spring Boot) -->
+    <dependency>
+      <groupId>io.github.resilience4j</groupId>
+      <artifactId>resilience4j-circuitbreaker</artifactId>
+      <version>2.2.0</version>
+    </dependency>
     <!-- Persistence: JPA (Hibernate) + Flyway migrations. Default profile = in-memory H2 (same
          "gone on restart" behaviour as before); profile "mysql" = a real MySQL (Aurora-compatible). -->
     <dependency>

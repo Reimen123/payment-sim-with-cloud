@@ -47,14 +47,21 @@ public class PaymentController {
     }
 
     /**
-     * Practice helper: make the fake acquirer fail a share of requests (rate 0.0 - 1.0).
+     * Practice helper: make the fake acquirer misbehave for a share of requests (rate 0.0 - 1.0).
+     * type=decline (default): the acquirer answers "declined". type=error: the acquirer is down, so the
+     * router retries, trips its circuit breaker and fails over to another acquirer.
      * With ?acquirer=acq-b only that acquirer is affected; without it all acquirers are set
-     * and any per-acquirer setting is cleared (so rate=0 alone resets everything).
+     * and any per-acquirer setting is cleared (so rate=0 alone resets everything of that type).
      */
     @PostMapping("/chaos/failure-rate")
     public Map<String, Object> setFailureRate(@RequestParam double rate,
-                                              @RequestParam(required = false) String acquirer) {
-        acquirerClient.setFailureRate(acquirer, rate);
+                                              @RequestParam(required = false) String acquirer,
+                                              @RequestParam(defaultValue = "decline") String type) {
+        if ("error".equalsIgnoreCase(type)) {
+            acquirerClient.setErrorRate(acquirer, rate);
+        } else {
+            acquirerClient.setFailureRate(acquirer, rate);
+        }
         return acquirerClient.failureRates();
     }
 }

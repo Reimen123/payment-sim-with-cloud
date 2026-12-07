@@ -29,6 +29,7 @@ class PaymentControllerTest {
     @AfterEach
     void resetFailureRates() throws Exception {
         mvc.perform(post("/chaos/failure-rate").param("rate", "0"));
+        mvc.perform(post("/chaos/failure-rate").param("rate", "0").param("type", "error"));
     }
 
     @Test
@@ -76,7 +77,7 @@ class PaymentControllerTest {
         mvc.perform(post("/payments")
                         .header("Idempotency-Key", key)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(VALID_BODY.formatted("acq-c")))
+                        .content(VALID_BODY.formatted("acq-a").replace("1999", "2999")))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error").exists());
     }
@@ -126,6 +127,18 @@ class PaymentControllerTest {
         mvc.perform(post("/payments").contentType(MediaType.APPLICATION_JSON).content("not json"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").exists());
+    }
+
+    @Test
+    void failsOverToAnotherAcquirerWhenThePreferredOneIsDown() throws Exception {
+        mvc.perform(post("/chaos/failure-rate").param("rate", "1").param("acquirer", "acq-b").param("type", "error"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.errorByAcquirer['acq-b']").value(1.0));
+
+        mvc.perform(post("/payments").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY.formatted("acq-b")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"))
+                .andExpect(jsonPath("$.acquirer").value("acq-a"));
     }
 
     @Test

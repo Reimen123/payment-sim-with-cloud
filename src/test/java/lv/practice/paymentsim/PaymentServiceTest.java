@@ -41,13 +41,18 @@ class PaymentServiceTest {
                 "INV-1", null);
     }
 
+    private static AcquirerRouter router(AcquirerClient client) {
+        return new AcquirerRouter(client, java.util.List.of("acq-a", "acq-b", "acq-c"), 2, 0,
+                AcquirerRouter.defaultCircuitConfig());
+    }
+
     @BeforeEach
     void setUp() {
         repository.deleteAll();
         acquirer = mock(AcquirerClient.class);
         when(acquirer.authorize(anyString(), anyLong())).thenReturn(new AcquirerClient.Result(true, 50));
         registry = new SimpleMeterRegistry();
-        service = new PaymentService(acquirer, repository, registry);
+        service = new PaymentService(router(acquirer), repository, registry);
     }
 
     @Test

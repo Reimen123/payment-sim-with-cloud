@@ -279,6 +279,38 @@ one of them loses the insert. The stricter pattern is *reserve first*: insert a 
 call the acquirer, then update the row; a duplicate then finds the `PENDING` row and waits or gets `409`.
 That needs a clean-up for rows stuck in `PENDING` after a crash. Good topic to discuss in an interview.
 
+## Exercise 10: Resilient acquirer calls (retry, circuit breaker, failover)
+
+`AcquirerRouter` sits between `PaymentService` and the fake acquirer:
+
+1. **Retry** a technical error once on the same acquirer (short backoff).
+2. **Circuit breaker** per acquirer (Resilience4j): after at least 5 calls with half of the last 10 failing, the
+   circuit opens and that acquirer is skipped for 20 seconds, then 2 probe calls decide whether it closes again.
+3. **Failover** to the next acquirer (`acquirer.routing.acquirers` in `application.yml`).
+
+A **decline is not an error**: it is a valid answer, so it is final (no retry, no failover). Only a technical
+error (`AcquirerUnavailableException`: timeout, connection error, 5xx) is retried and counted by the breaker.
+The payment is stored under the acquirer that actually answered. If every acquirer fails, the payment is
+declined with `reason=ACQUIRER_UNAVAILABLE`, attributed to the preferred acquirer.
+
+Try it locally or on ECS (`$BASE` = the address of the app):
+
+```powershell
+Invoke-RestMethod -Method Post "$BASE/chaos/failure-rate?rate=1&acquirer=acq-b&type=error"   # acq-b is down
+1..15 | ForEach-Object { Send-Payment "acq-b" | Select-Object status, acquirer }              # approved on acq-a
+Invoke-RestMethod "$BASE/payments/stats"                                                      # circuitBreakers.acq-b = OPEN
+Invoke-RestMethod -Method Post "$BASE/chaos/failure-rate?rate=0&acquirer=acq-b&type=error"   # acq-b is back
+# wait 20 seconds, send a few more payments: the circuit goes HALF_OPEN and then CLOSED
+```
+
+Logs: every attempt writes a line with `attemptOutcome` (APPROVED, DECLINED, ERROR, CIRCUIT_OPEN); circuit changes write
+`circuit breaker state change` with `circuitFrom` and `circuitTo`. The attempt field is NOT called `outcome`, because the
+CloudWatch metric filters count `outcome` once per payment. CloudWatch: the `AcquirerFailures` metric and the
+`payment-sim-acquirer-failures-<acquirer>` alarms tell operations an acquirer is failing while customers still get approvals.
+
+Things to discuss: retries multiply load on a struggling acquirer (retry storm), so keep them few and rely on the breaker;
+idempotency keys make retries safe; a breaker per acquirer, not one global; failing over a decline would be wrong.
+
 ## Cleanup
 
 ```powershell

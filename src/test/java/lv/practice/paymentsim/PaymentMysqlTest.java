@@ -51,12 +51,17 @@ class PaymentMysqlTest {
                 "INV-1", null);
     }
 
+    private static AcquirerRouter router(AcquirerClient client) {
+        return new AcquirerRouter(client, List.of("acq-a", "acq-b", "acq-c"), 2, 0,
+                AcquirerRouter.defaultCircuitConfig());
+    }
+
     @BeforeEach
     void setUp() {
         repository.deleteAll();
         AcquirerClient acquirer = mock(AcquirerClient.class);
         when(acquirer.authorize(anyString(), anyLong())).thenReturn(new AcquirerClient.Result(true, 50));
-        service = new PaymentService(acquirer, repository, new SimpleMeterRegistry());
+        service = new PaymentService(router(acquirer), repository, new SimpleMeterRegistry());
     }
 
     @Test
