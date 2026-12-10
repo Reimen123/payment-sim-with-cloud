@@ -3,6 +3,8 @@ spring:
     name: payment-sim
   # Default: in-memory H2 in MySQL mode, so the app (and the ECS task) needs no database.
   # With SPRING_PROFILES_ACTIVE=mysql it uses a real MySQL: see application-mysql.yml.
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
   datasource:
     url: jdbc:h2:mem:payments;MODE=MySQL;DB_CLOSE_DELAY=-1
     username: sa
@@ -20,12 +22,7 @@ spring:
 
 server:
   port: 8080
-
-  server:
-    shutdown: graceful
-  spring:
-    lifecycle:
-      timeout-per-shutdown-phase: 20s
+  shutdown: graceful
 
 logging:
   structured:

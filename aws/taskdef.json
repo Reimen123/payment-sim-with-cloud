@@ -11,6 +11,13 @@
       "image": "ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/payment-sim:latest",
       "essential": true,
       "portMappings": [{ "containerPort": 8080, "protocol": "tcp" }],
+      "healthCheck": {
+        "command": ["CMD-SHELL", "curl -f http://localhost:8080/actuator/health/readiness || exit 1"],
+        "interval": 15,
+        "timeout": 5,
+        "retries": 3,
+        "startPeriod": 180
+      },
       "secrets": [
         { "name": "ACQUIRER_API_KEY", "valueFrom": "SECRET_ARN" }
       ],
